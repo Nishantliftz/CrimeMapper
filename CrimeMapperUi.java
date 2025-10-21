@@ -10,6 +10,7 @@ public class CrimeMapperUi extends JFrame {
     private JComboBox<String> cityFilter, severityFilter, typeFilter;
     private JTextField searchField;
     private MapPanel mapPanel;
+    private Object[][] allData;
 
     public CrimeMapperUi() {
         setTitle("Crime Mapper Dashboard");
@@ -17,6 +18,15 @@ public class CrimeMapperUi extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
+
+        // Original data
+        allData = new Object[][]{
+                {"001", "Mumbai", "Theft", "Low", "2025-01-01"},
+                {"002", "Delhi", "Assault", "High", "2025-02-05"},
+                {"003", "Bangalore", "Burglary", "Medium", "2025-03-10"},
+                {"004", "Kolkata", "Theft", "Low", "2025-04-15"},
+                {"005", "Chennai", "Assault", "High", "2025-05-21"},
+        };
 
         add(createNavBar(), BorderLayout.NORTH);
         add(createTabbedPanel(), BorderLayout.CENTER);
@@ -45,18 +55,17 @@ public class CrimeMapperUi extends JFrame {
         return navBar;
     }
 
-    // 🔹 Main Tabbed Pane (Dashboard + Map)
+    // Main Tabbed Pane (Dashboard + Map)
     private JTabbedPane createTabbedPanel() {
         JTabbedPane tabs = new JTabbedPane();
 
         JPanel dashboardPanel = createDashboardPanel();
         JPanel mapTabPanel = createMapOnlyPanel();
 
-        tabs.addTab("📊 Dashboard", dashboardPanel);
-        tabs.addTab("🗺 Map View", mapTabPanel);
+        tabs.addTab("Dashboard", dashboardPanel);
+        tabs.addTab("Map View", mapTabPanel);
 
         tabs.setFont(new Font("Segoe UI", Font.BOLD, 14));
-
         return tabs;
     }
 
@@ -81,20 +90,10 @@ public class CrimeMapperUi extends JFrame {
 
     // ---------- MAP TAB ----------
     private JPanel createMapOnlyPanel() {
-        String[] columns = {"ID", "City", "Type", "Severity", "Date"};
-        Object[][] data = {
-                {"001", "Mumbai", "Theft", "Low", "2025-01-01"},
-                {"002", "Delhi", "Assault", "High", "2025-02-05"},
-                {"003", "Bangalore", "Burglary", "Medium", "2025-03-10"},
-                {"004", "Kolkata", "Theft", "Low", "2025-04-15"},
-                {"005", "Chennai", "Assault", "High", "2025-05-21"},
-        };
-
         JPanel mapTab = new JPanel(new BorderLayout());
-        mapPanel = new MapPanel(data);
+        mapPanel = new MapPanel(allData);
         mapPanel.setBorder(new TitledBorder("Interactive Map View"));
         mapTab.add(mapPanel, BorderLayout.CENTER);
-
         return mapTab;
     }
 
@@ -127,31 +126,68 @@ public class CrimeMapperUi extends JFrame {
 
     private JScrollPane createTablePanel() {
         String[] columns = {"ID", "City", "Type", "Severity", "Date"};
-        Object[][] data = {
-                {"001", "Mumbai", "Theft", "Low", "2025-01-01"},
-                {"002", "Delhi", "Assault", "High", "2025-02-05"},
-                {"003", "Bangalore", "Burglary", "Medium", "2025-03-10"},
-                {"004", "Kolkata", "Theft", "Low", "2025-04-15"},
-                {"005", "Chennai", "Assault", "High", "2025-05-21"},
-        };
-
-        DefaultTableModel model = new DefaultTableModel(data, columns);
+        DefaultTableModel model = new DefaultTableModel(allData, columns);
         dataTable = new JTable(model);
         JScrollPane tableScroll = new JScrollPane(dataTable);
         tableScroll.setPreferredSize(new Dimension(1000, 300));
         tableScroll.setBorder(new TitledBorder("Incident Records"));
-
         return tableScroll;
     }
 
     private void refreshData() {
+        DefaultTableModel model = (DefaultTableModel) dataTable.getModel();
+        model.setRowCount(0);
+        for (Object[] r : allData) {
+            model.addRow(r);
+        }
+        if (mapPanel != null) {
+            mapPanel.data = allData;
+            mapPanel.generatePoints();
+            mapPanel.repaint();
+        }
         JOptionPane.showMessageDialog(this, "Data refreshed!");
-        if (mapPanel != null) mapPanel.repaint();
     }
 
+    // APPLY FILTERS
     private void applyFilters() {
-        JOptionPane.showMessageDialog(this, "Filters applied!");
-        if (mapPanel != null) mapPanel.repaint();
+        String selectedCity = cityFilter.getSelectedItem().toString();
+        String selectedSeverity = severityFilter.getSelectedItem().toString();
+        String selectedType = typeFilter.getSelectedItem().toString();
+        String searchText = searchField.getText().trim().toLowerCase();
+
+        java.util.List<Object[]> filtered = new ArrayList<>();
+
+        for (Object[] row : allData) {
+            String city = row[1].toString();
+            String type = row[2].toString();
+            String severity = row[3].toString();
+
+            boolean matches =
+                    (selectedCity.equals("All") || city.equals(selectedCity)) &&
+                    (selectedSeverity.equals("All") || severity.equals(selectedSeverity)) &&
+                    (selectedType.equals("All") || type.equals(selectedType)) &&
+                    (searchText.isEmpty() ||
+                            city.toLowerCase().contains(searchText) ||
+                            type.toLowerCase().contains(searchText));
+
+            if (matches) filtered.add(row);
+        }
+
+        // Update table
+        DefaultTableModel model = (DefaultTableModel) dataTable.getModel();
+        model.setRowCount(0);
+        for (Object[] r : filtered) {
+            model.addRow(r);
+        }
+
+        // Update map
+        if (mapPanel != null) {
+            mapPanel.data = filtered.toArray(new Object[0][]);
+            mapPanel.generatePoints();
+            mapPanel.repaint();
+        }
+
+        JOptionPane.showMessageDialog(this, filtered.size() + " record(s) found.");
     }
 
     // ---------- GRAPH PANEL ----------
@@ -185,8 +221,8 @@ public class CrimeMapperUi extends JFrame {
             g2.setColor(Color.DARK_GRAY);
             g2.drawLine(50, baseY, width - 50, baseY);
             g2.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-            g2.drawString("Incident Type →", width / 2 - 40, baseY + 30);
-            g2.drawString("↑ Count", 10, 30);
+            g2.drawString("Incident Type", width / 2 - 40, baseY + 30);
+            g2.drawString("Count", 10, 30);
 
             for (Map.Entry<String, Integer> e : data.entrySet()) {
                 int val = e.getValue();
@@ -260,7 +296,7 @@ public class CrimeMapperUi extends JFrame {
 
             g2.setColor(Color.DARK_GRAY);
             g2.setFont(new Font("Segoe UI", Font.BOLD, 16));
-            g2.drawString("🗺 Crime Hotspot Map", 20, 30);
+            g2.drawString("Crime Hotspot Map", 20, 30);
 
             g2.setFont(new Font("Segoe UI", Font.PLAIN, 13));
 
